@@ -21,6 +21,9 @@
   label.lbl{display:block;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--faint);margin-bottom:5px}
   input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font-size:16px;color:var(--ink);background:var(--card);outline:none;font-variant-numeric:tabular-nums;-webkit-appearance:none;appearance:none}
   input:focus{border-color:var(--ink)}
+  #excelDownloadPanel{position:fixed;right:12px;bottom:12px;z-index:1000;width:max-content;max-width:calc(100vw - 24px);padding:11px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 12px #0002;font-size:13px}
+  #excelDownloadLink{color:var(--blue);font-weight:700;margin-right:10px}
+  #excelDownloadPanel button{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:5px}
   input.fillNeeded:placeholder-shown{background:var(--amberSoft);border-color:#D7A35C}
   input.fillNeeded:placeholder-shown:focus{border-color:var(--amber)}
   input[type=checkbox]{width:auto;-webkit-appearance:auto;appearance:auto;padding:0;margin:0;accent-color:var(--blue);transform:scale(1.2)}
@@ -236,12 +239,17 @@
     </div>
   </div>
 </div>
+<div id="excelDownloadPanel" hidden>
+  <span id="excelDownloadStatus" role="status"></span>
+  <a id="excelDownloadLink" hidden>Скачать Excel</a>
+  <button type="button" onclick="clearExcelDownload()" aria-label="Закрыть сообщение о выгрузке">Закрыть</button>
+</div>
 <div class="wrap">
   <div class="head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
     <div>
       <div class="eyebrow">Финансовая аренда · недвижимость</div>
       <h1>Калькулятор лизинга недвижимости</h1>
-      <div style="font-size:11px;color:var(--faint);margin-top:3px">версия <b id="appVer">2026.12.06-4</b> · если здесь другая версия — на сайте лежит старый файл</div>
+      <div style="font-size:11px;color:var(--faint);margin-top:3px">версия <b id="appVer">2026.12.07-2</b> · если здесь другая версия — на сайте лежит старый файл</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
       <button onclick="resetToBase()" title="Вернуть ВСЕ параметры калькулятора к базовым" style="flex:none;padding:8px 14px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap">↺ Сброс всего</button>
@@ -2523,7 +2531,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
     var xml='<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n'+
       '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+
       sheetXml('КП',r1)+sheetXml('Сделки без КП',r2)+'</Workbook>';
-    dlBlob('Отчёт_КП_'+new Date().toISOString().slice(0,10)+'.xls',xml,'application/vnd.ms-excel');
+    downloadExcel('Отчёт_КП',xml);
     msgRp('Отчёт выгружен: лист «КП» ('+a.length+') и лист «Сделки без КП» ('+p.length+').');
   }
   function clearKPLog(){
@@ -3025,6 +3033,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
   var XL_DATA_ROW=26;                       // первая строка данных таблицы
   // ширины колонок накапливаются по мере сборки листа
   var XW=[];
+  var XL_TAX_SHEET='Расчёт % на налог', XL_TAX_HEADER=8;
   var XLRAW={};   // точные (неокруглённые) значения для Excel-выгрузки
   var XDC=[];     // коэффициент начисления процентов за каждый месяц (дни/база) — для формул Excel
   function xw(ci,len){if(!(ci>=0))return; if(!XW[ci]||XW[ci]<len)XW[ci]=len;}
@@ -3168,8 +3177,9 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
       if(col===13)return '=RC[-1]*'+A+'/100';
       if(col===14)return '=RC[-2]+RC[-1]';
       if(col===15)return isFirst?'=RC[-1]':'=R[-1]C+RC[-1]';
-      if(isFirst){ if(col===2)return '='+ADVN; if(col===16)return '='+BODY; return null; }
-      if(isLast&&hasBuy){ if(col===2)return '=R'+XI.buyout+'C2/(1+'+A+'/100)'; if(col===16)return '=R[-1]C-RC[-8]'; return null; }
+      if(isFirst){ if(col===2)return '='+ADVN; if(col===3)return '=0'; if(col===16)return '='+BODY; return null; }
+      if(isLast&&XLRAW.head.buyN>0.5){ if(col===2)return '=R'+XI.buyout+'C2/(1+'+A+'/100)'; if(col===3)return '=0'; if(col===16)return '=R[-1]C-RC[-8]'; return null; }
+      if(col===3)return "='"+XL_TAX_SHEET+"'!R"+(XL_TAX_HEADER+rowIdx)+"C5";
       // Страховая часть процентов и остатка рассчитана по отдельному графику.
       if(col===9)return XLRAW.head.kaskoBody>0?null:'=R[-1]C[7]*'+RATE;
       if(col===16)return XLRAW.head.kaskoBody>0?null:'=R[-1]C-RC[-8]';
@@ -3209,9 +3219,51 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
     }
     return null;
   }
+  function xlTaxSheet(mainSheet){
+    var tax=XLRAW.taxExport, last=XL_TAX_HEADER+tax.payments.length;
+    var main="'"+mainSheet.replace(/'/g,"''")+"'!";
+    var rows=[
+      xRow([xC('Стоимость финансирования уплаты налога на прибыль','ttl')],22),
+      xRow([xC('Налог к уплате и погашение тела взяты из последнего расчёта калькулятора. Полный налоговый расчёт с обратной связью выполняется в HTML.','sub').replace('<Cell ','<Cell ss:MergeAcross="4" ')],30),
+      xRow([xC('Месячная ставка лизинга'),xF('='+main+'R'+XI.iMon+'C2',tax.rate,'drv')]),
+      xRow([xC('Срок лизинга, мес.'),xN(tax.payments.length,'num')]),
+      xRow([xC('База распределения без налоговой надбавки и страховки'),xN(tax.base,'drv')]),
+      xRow([xC('Итого стоимость финансирования налога'),xF('=SUM(R'+(XL_TAX_HEADER+1)+'C3:R'+last+'C3)',tax.total,'drv')]),
+      xRow([xC('Учёт стоимости финансирования включён (1/0)'),xN(tax.enabled?1:0,'drv')]),
+      xRow(['Месяц','Налог к уплате','Стоимость финансирования на дату договора','Погашение тела без страховки','Часть платежа по налоговой надбавке'].map(function(label){return xC(label,'hdr');}),32)
+    ];
+    tax.payments.forEach(function(payment,i){
+      rows.push(xRow([
+        xN(i+1,'num'),xN(payment.tax,'num'),
+        xF('=IF(OR(R7C2=0,RC[-1]<=0.5,RC[-2]>R4C2),0,RC[-1]*((1+R3C2)^(-RC[-2])-(1+R3C2)^(-R4C2)))',payment.cost,'numf'),
+        xN(payment.principal,'num'),
+        xF('=RC[-1]*R6C2/IF(R5C2+R6C2<=0,1,R5C2+R6C2)',payment.allocated,'numf')
+      ]));
+    });
+    return '<Worksheet ss:Name="'+XL_TAX_SHEET+'"><Table>'+
+      '<Column ss:Width="268"/><Column ss:Width="92"/><Column ss:Width="145"/><Column ss:Width="115"/><Column ss:Width="130"/>'+
+      rows.join('')+'</Table></Worksheet>';
+  }
   function tableToXLS(tblId,sheetName,fileName){
-    if(!requireObjectPrice())return;
-    var t=document.getElementById(tblId); if(!t){alert('Таблица не найдена');return;}
+    clearExcelDownload();
+    if(!hasObjectPrice()||!validAdvance()){
+      showExcelStatus(hasObjectPrice()?'Введите аванс от 0 до 100%.':'Введите стоимость объекта на вкладке «Калькулятор».');
+      return;
+    }
+    try{
+      // Дожидаемся актуальных данных, даже если нажатие произошло до отложенного пересчёта.
+      if(calcTimer){clearTimeout(calcTimer);calcTimer=null;}
+      calc();
+      if(tblId==='tblEB'&&EBRENDER)EBRENDER();
+      buildExcelTable(tblId,sheetName,fileName);
+    }catch(err){
+      console.error('Ошибка выгрузки Excel',err);
+      showExcelStatus('Не удалось подготовить файл Excel.');
+    }
+  }
+  function buildExcelTable(tblId,sheetName,fileName){
+    var t=document.getElementById(tblId);
+    if(!t){showExcelStatus('Таблица не найдена.');return;}
     var grid=[];
     ['thead','tbody','tfoot'].forEach(function(part){
       var sec=t.getElementsByTagName(part)[0]; if(!sec)return;
@@ -3228,7 +3280,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
         if(row.length)grid.push({part:part,cells:row,span:span});
       }
     });
-    if(!grid.length){alert('Нет данных для выгрузки');return;}
+    if(!grid.length){showExcelStatus('Нет данных для выгрузки.');return;}
     var ncols=0; grid.forEach(function(g){ if(g.span)return;
       var wsum=0; g.cells.forEach(function(c){wsum+=(c.cs||1);});
       if(wsum>ncols)ncols=wsum; });
@@ -3247,7 +3299,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
     var fundV=vv('fund'),ptaxV=vv('ptax'),spiV=vv('spiM'),coefV=vv('amCoef');
     var buyV=(function(){var m=(document.getElementById('buyoutMode')||{}).value,b=vv('buyout');return m==='pct'?priceV*b/100:b;})();
     var kk=1+vatV/100, pNet=priceV/kk, aNet=pNet*advV/100;
-    var bodyV=(function(){
+    var bodyV=tblId==='tblExp'?XLRAW.head.body:(function(){
       // берём колонку «Остаток стоимости» ПО ИМЕНИ, а не последнюю: после появления
       // столбца «Досрочный выкуп» последняя ячейка — прочерк, и тело уезжало на сумму
       // процентов на уплаченный налог и прочих статей.
@@ -3259,11 +3311,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
       var c=r.children[idx]; if(!c)return pNet-aNet;
       var v=xNum((c.textContent||'').replace(/\u00A0/g,' '));
       return (v===null||!isFinite(v))?(pNet-aNet):v;})();
-    var taxIntV=(function(){var rr=document.getElementById('plBody');if(!rr)return 0;
-      var tr=rr.getElementsByTagName('tr');for(var i=0;i<tr.length;i++){
-        if(/на уплаченный налог/.test(tr[i].children[0].textContent)){
-          var c=tr[i].children[tr[i].children.length-1];return xNum((c.textContent||'').replace(/\u00A0/g,' '))||0;}}
-      return 0;})();
+    var taxIntV=tblId==='tblExp'?XLRAW.taxExport.total:taxIntCarry;
     var extrasV=bodyV-(pNet-aNet)-taxIntV;
     var iMonV=rateV/100/12;
     var payNetV=(iMonV>0)?((bodyV-(buyV/kk)/Math.pow(1+iMonV,termV))*iMonV/(1-Math.pow(1+iMonV,-termV))):0;
@@ -3289,7 +3337,8 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
     rows.push(xRow([xC('Цена без НДС','lbl',0),xF('=R'+XI.price+'C2/(1+R'+XI.vat+'C2/100)',pNet,'drv',1)]));
     rows.push(xRow([xC('Аванс без НДС','lbl',0),xF('=R'+XI.priceNet+'C2*R'+XI.adv+'C2/100',aNet,'drv',1)]));
     rows.push(xRow([xC('Прочие статьи в теле (без НДС)','lbl',0),xN(extrasV,'drv',1)]));
-    rows.push(xRow([xC('Проценты на упл. налог (в теле)','lbl',0),xN(taxIntV,'drv',1)]));
+    rows.push(xRow([xC('Проценты на упл. налог (в теле)','lbl',0),tblId==='tblExp'
+      ?xF("='"+XL_TAX_SHEET+"'!R6C2",taxIntV,'drv',1):xN(taxIntV,'drv',1)]));
     rows.push(xRow([xC('ТЕЛО ДОГОВОРА (без НДС)','lbl',0),xF('=R'+XI.priceNet+'C2-R'+XI.advNet+'C2+R'+XI.extras+'C2+R'+XI.taxInt+'C2',bodyV,'drv',1)]));
     rows.push(xRow([xC('Месячная лизинговая ставка','lbl',0),xF('=R'+XI.rate+'C2/100/12',iMonV,'drv',1)]));
     rows.push(xRow([xC('Платёж без НДС (аннуитет)','lbl',0),
@@ -3364,7 +3413,9 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
       });
     }
     rows.push(xRow([xC('')]));
-    rows.push(xRow([xC('Примечание 1. «Проценты на уплаченный налог» рассчитываются в калькуляторе сходящейся итерацией (тело → налог → проценты → тело) и переданы константой: в Excel это была бы циклическая ссылка.','note')]));
+    rows.push(xRow([xC(tblId==='tblExp'
+      ?'Примечание 1. Формулы налоговой надбавки и помесячные исходные суммы приведены на листе «'+XL_TAX_SHEET+'».'
+      :'Примечание 1. «Проценты на уплаченный налог» рассчитаны в калькуляторе и переданы готовой суммой.','note')]));
     rows.push(xRow([xC('Примечание 2. В файл выгружаются суммы, округлённые до рубля. Формулы, которые считаются по цепочке (остаток долга, нарастающий итог), могут расходиться с калькулятором на несколько рублей — это округление, а не ошибка расчёта. Величина расхождения видна в блоке КОНТРОЛЬ выше.','note')]));
     rows.push(xRow([xC('Примечание 3. Столбцы «НДС с аванса / с платежа / входной» в ДДС — справочные (начисление, для сверки с книгами покупок и продаж), в денежный поток и «Дельту» они не входят.','note')]));
     if(payMode!=='ann'||((document.getElementById('techOn')||{}).checked))rows.push(xRow([xC('Внимание: график платежей задан не аннуитетом (дигрессия или технические платежи) : суммы платежей переданы значениями, формулами пересчитываются проценты, основной долг и остатки.','note')]));
@@ -3376,6 +3427,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
       var wpx=Math.round(Math.min(ci===0?250:260,Math.max(ci===0?120:64,len*7.2+16)));
       colsXml+='<Column ss:Index="'+(ci+1)+'" ss:AutoFitWidth="0" ss:Width="'+wpx+'"/>';
     }
+    var mainSheet=sheetName.slice(0,28);
     var frz=headRow||XL_DATA_ROW-1;
     var opts='<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">'+
       '<PageSetup><Layout x:Orientation="Landscape" xmlns:x="urn:schemas-microsoft-com:office:excel"/>'+
@@ -3389,8 +3441,32 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
     var xml='<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n'+
       '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:x="urn:schemas-microsoft-com:office:excel">'+
       XSTYLES+
-      '<Worksheet ss:Name="'+xlEsc(sheetName.slice(0,28))+'"><Table ss:DefaultRowHeight="15">'+colsXml+rows.join('')+'</Table>'+opts+'</Worksheet></Workbook>';
-    dlBlob(fileName+'_'+new Date().toISOString().slice(0,10)+'.xls',xml,'application/vnd.ms-excel');
+      '<Worksheet ss:Name="'+xlEsc(mainSheet)+'"><Table ss:DefaultRowHeight="15">'+colsXml+rows.join('')+'</Table>'+opts+'</Worksheet>'+
+      (tblId==='tblExp'?xlTaxSheet(mainSheet):'')+'</Workbook>';
+    downloadExcel(fileName,xml);
+  }
+  var excelDownloadUrl=null;
+  function showExcelStatus(message){
+    document.getElementById('excelDownloadStatus').textContent=message;
+    document.getElementById('excelDownloadPanel').hidden=false;
+  }
+  function clearExcelDownload(){
+    var link=document.getElementById('excelDownloadLink');
+    link.hidden=true;
+    link.removeAttribute('href');
+    if(excelDownloadUrl){URL.revokeObjectURL(excelDownloadUrl);excelDownloadUrl=null;}
+    document.getElementById('excelDownloadPanel').hidden=true;
+  }
+  function downloadExcel(fileName,xml){
+    clearExcelDownload();
+    var link=document.getElementById('excelDownloadLink');
+    excelDownloadUrl=URL.createObjectURL(new Blob([xml],{type:'application/vnd.ms-excel'}));
+    link.href=excelDownloadUrl;
+    link.download=fileName+'_'+new Date().toISOString().slice(0,10)+'.xls';
+    link.hidden=false;
+    showExcelStatus('');
+    // Видимая ссылка остаётся доступной, если браузер заблокировал автоматическое скачивание.
+    link.click();
   }
   function dlBlob(name,text,type){
     var blob=new Blob([text],{type:type||'application/json'});var u=URL.createObjectURL(blob);
@@ -4341,7 +4417,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
 
     // --- проценты на уплаченный налог на прибыль по лизинговой ставке ---
     // сама сумма налога в тело не добавляется; в тело идут только проценты, и только за период действия договора
-    var taxIntNew=0;
+    var taxIntNew=0, taxCostByMonth={};
     if(taxAcc){
       Object.keys(ptaxM).forEach(function(mk){
         var mm=Number(mk); if(mm>N)return;             // после окончания договора начислять некуда — графика уже нет
@@ -4351,7 +4427,9 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
         // деньгах — аннуитет доначислит на неё проценты сам. Прежняя формула брала будущую
         // стоимость на момент N, из-за чего проценты начислялись дважды: обратная связь
         // «тело -> налог -> % -> тело» усиливалась со сроком и на 120 мес. расходилась (g>1).
-        taxIntNew+=amt*(Math.pow(1+iLease,-mm)-Math.pow(1+iLease,-N));
+        var cost=amt*(Math.pow(1+iLease,-mm)-Math.pow(1+iLease,-N));
+        taxCostByMonth[mm]=cost;
+        taxIntNew+=cost;
       });
     }
 
@@ -4554,7 +4632,9 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
     // тело = стоимость объекта − аванс + % с налога + налог на имущество + регистрация + комиссия банка + доп. услуги
     var cObj=priceNet-advNet, cTax=taxIntCarry, cProp=(propGLP?propTot:0), cReg=(regGLP?regTot:0),
         cComm=commInBody, cAe=aeBodyNet;
-    var cSum=cObj+cTax+cProp+cReg+cComm+cAe; if(cSum<=0)cSum=1;
+    var cBase=cObj+cProp+cReg+cComm+cAe;
+    var cSum=cBase+cTax; if(cSum<=0)cSum=1;
+    XLRAW.taxExport={enabled:taxAcc,rate:iLease,total:cTax,base:cBase,payments:[]};
     var shObj=cObj/cSum, shTax=cTax/cSum, shProp=cProp/cSum, shReg=cReg/cSum, shComm=cComm/cSum, shAe=cAe/cSum;
     var eb='', tObj=0,tTax=0,tProp=0,tReg=0,tComm=0,tAe=0,tPr=0,tInt=0,tSub=0,tKas=0,tNet=0,tVat=0,tGross=0, cum=0;
     XLRAW.exp=[];
@@ -4577,6 +4657,7 @@ var KP_FONT_B64="AAEAAAAUAQAABABARFNJR1uhi+wAAAFMAAAYfEdQT1NEqvddAAAZyAAASshHU1V
     cli.forEach(function(r){
       var isBuy=r.buyN>0.5;
       var pr=r.pr-r.kaskoPrincipal-(isBuy?r.buyN:0);
+      XLRAW.taxExport.payments.push({tax:ptaxM[r.t]||0,cost:taxCostByMonth[r.t]||0,principal:pr,allocated:pr*shTax});
       expRow(String(r.t),dmy(r.t),{obj:pr*shObj,tax:pr*shTax,prop:pr*shProp,reg:pr*shReg,comm:pr*shComm,ae:pr*shAe,
         pr:pr,intr:r.intr-r.kaskoInterest,sub:subNetM,kas:kaskoInPay,bal:(isBuy?r.buyN:r.balN),eb:ebCell(r.t)});
       if(isBuy)expRow('Выкуп',dmy(r.t),{obj:r.buyN,tax:0,prop:0,reg:0,comm:0,ae:0,pr:r.buyN,intr:0,sub:0,kas:0,bal:0},' style="background:var(--tealSoft)"');
